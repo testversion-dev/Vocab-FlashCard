@@ -44,7 +44,7 @@
         <button class="filter-btn" data-filter="all"></button>
         <button class="filter-btn" data-filter="learned"></button>
       </div>
-      <button class="btn btn-shuffle" id="shuffleBtn" title="Shuffle cards">🔀</button>
+      <button class="btn btn-shuffle" id="shuffleBtn" title="Shuffle cards"><span class="shuffle-icon">🔀</span></button>
     </section>
 
     <section class="card-area" id="cardArea">
@@ -213,6 +213,52 @@
     margin: 0 0 8px 2px;
   }
 
+  @keyframes btnPop {
+    0% { transform: scale(1); }
+    35% { transform: scale(0.91); }
+    65% { transform: scale(1.05); }
+    100% { transform: scale(1); }
+  }
+  @keyframes iconSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  @keyframes successFlash {
+    0% { box-shadow: 0 0 0 0 rgba(142, 211, 170, 0.65); }
+    100% { box-shadow: 0 0 0 16px rgba(142, 211, 170, 0); }
+  }
+  @keyframes itemRemove {
+    0% { opacity: 1; transform: translateX(0) scale(1); max-height: 80px; margin-bottom: 8px; }
+    60% { opacity: 0; transform: translateX(14px) scale(0.97); }
+    100% { opacity: 0; transform: translateX(14px) scale(0.97); max-height: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; }
+  }
+
+  .btn, .filter-btn, .link-btn, .lang-toggle {
+    position: relative;
+    overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn.pop-anim, .filter-btn.pop-anim, .link-btn.pop-anim, .lang-toggle.pop-anim {
+    animation: btnPop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .click-ripple {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    background: rgba(255, 255, 255, 0.55);
+    transform: scale(0);
+    animation: rippleGrow 0.55s ease-out forwards;
+  }
+  @keyframes rippleGrow {
+    to { transform: scale(1); opacity: 0; }
+  }
+  .btn-ghost .click-ripple,
+  .filter-btn .click-ripple,
+  .link-btn .click-ripple,
+  .lang-toggle .click-ripple {
+    background: rgba(165, 140, 240, 0.18);
+  }
+
   .btn {
     border: none;
     cursor: pointer;
@@ -221,7 +267,7 @@
     border-radius: 14px;
     transition: transform 0.12s ease, box-shadow 0.2s ease, background 0.2s ease;
   }
-  .btn:active { transform: scale(0.97); }
+  .btn:active { transform: scale(0.96); }
   .btn-full { width: 100%; padding: 12px; }
   .btn-primary {
     background: linear-gradient(135deg, var(--lilac), var(--lilac-strong));
@@ -229,6 +275,7 @@
     box-shadow: 0 10px 20px -10px rgba(165, 140, 240, 0.7);
   }
   .btn-primary:hover { filter: brightness(1.04); }
+  .btn-primary.success-flash { animation: btnPop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1), successFlash 0.6s ease-out; }
 
   .toolbar {
     display: flex;
@@ -268,6 +315,8 @@
     font-size: 15px;
   }
   .btn-shuffle:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-shuffle .shuffle-icon { display: inline-block; }
+  .btn-shuffle.spin .shuffle-icon { animation: iconSpin 0.5s ease; }
 
   .card-area { min-height: 260px; }
 
@@ -277,7 +326,9 @@
     perspective: 1400px;
     cursor: pointer;
     margin-bottom: 14px;
+    transition: transform 0.15s ease;
   }
+  .flip-outer:active { transform: scale(0.98); }
   .flip-inner {
     position: relative;
     width: 100%;
@@ -339,6 +390,7 @@
     box-shadow: none;
     border: 1px solid var(--ring);
   }
+  .btn-learn.success-flash { animation: btnPop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1), successFlash 0.6s ease-out; }
   .deck-counter {
     text-align: center;
     font-size: 12px;
@@ -380,6 +432,8 @@
     padding: 10px 14px;
   }
   .word-item.learned { background: var(--surface-soft); }
+  .word-item { overflow: hidden; }
+  .word-item.removing { animation: itemRemove 0.32s ease forwards; pointer-events: none; }
   .word-info { min-width: 0; }
   .word-term {
     font-size: 14px;
@@ -625,6 +679,40 @@
   const wordList = root.querySelector("#wordList");
   const emptyListNote = root.querySelector("#emptyListNote");
 
+  function spawnRipple(el, clientX, clientY) {
+    const rect = el.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height) * 1.6;
+    const ripple = document.createElement("span");
+    ripple.className = "click-ripple";
+    ripple.style.width = size + "px";
+    ripple.style.height = size + "px";
+    const x = (typeof clientX === "number" ? clientX - rect.left : rect.width / 2) - size / 2;
+    const y = (typeof clientY === "number" ? clientY - rect.top : rect.height / 2) - size / 2;
+    ripple.style.left = x + "px";
+    ripple.style.top = y + "px";
+    el.appendChild(ripple);
+    ripple.addEventListener("animationend", () => ripple.remove());
+  }
+
+  function triggerPop(el) {
+    el.classList.remove("pop-anim");
+    void el.offsetWidth; // reflow, animasyonu yeniden başlatmak için
+    el.classList.add("pop-anim");
+    el.addEventListener(
+      "animationend",
+      () => el.classList.remove("pop-anim"),
+      { once: true }
+    );
+  }
+
+  // Tüm buton/etkileşim öğelerinde tıklama animasyonu (ripple + zıplama)
+  root.addEventListener("click", (e) => {
+    const target = e.target.closest(".btn, .filter-btn, .link-btn, .lang-toggle");
+    if (!target || target.disabled) return;
+    spawnRipple(target, e.clientX, e.clientY);
+    triggerPop(target);
+  });
+
   function escapeHtml(str) {
     return String(str)
       .replace(/&/g, "&amp;")
@@ -735,13 +823,23 @@
       renderCard();
     });
 
-    root.querySelector("#learnBtn").addEventListener("click", () => {
+    root.querySelector("#learnBtn").addEventListener("click", (e) => {
       const wasFlipped = isFlipped;
-      toggleLearned(currentWord.id);
+      const willBeLearned = !currentWord.learned;
+      const btn = e.currentTarget;
+
       if (!wasFlipped) {
         dailyCount += 1;
         saveDaily(dailyCount);
         renderDaily();
+      }
+
+      if (willBeLearned) {
+        // Kart değişmeden hemen önce butonda kısa bir onay animasyonu göster
+        btn.classList.add("success-flash");
+        setTimeout(() => toggleLearned(currentWord.id), 140);
+      } else {
+        toggleLearned(currentWord.id);
       }
     });
   }
@@ -821,6 +919,11 @@
     renderCard();
     renderList();
     saveWords(words);
+
+    addBtn.classList.remove("success-flash");
+    void addBtn.offsetWidth;
+    addBtn.classList.add("success-flash");
+    addBtn.addEventListener("animationend", () => addBtn.classList.remove("success-flash"), { once: true });
   }
 
   // --- Event bindings ---
@@ -854,6 +957,9 @@
 
   shuffleBtn.addEventListener("click", () => {
     if (deckOrder.length < 2) return;
+    shuffleBtn.classList.remove("spin");
+    void shuffleBtn.offsetWidth;
+    shuffleBtn.classList.add("spin");
     deckOrder = shuffleArray(deckOrder);
     currentIndex = 0;
     isFlipped = false;
@@ -865,7 +971,19 @@
     if (!btn) return;
     const id = Number(btn.dataset.id);
     if (btn.dataset.action === "learn") toggleLearned(id);
-    if (btn.dataset.action === "delete") deleteWord(id);
+    if (btn.dataset.action === "delete") {
+      const li = btn.closest(".word-item");
+      if (li) {
+        li.classList.add("removing");
+        li.addEventListener(
+          "animationend",
+          () => deleteWord(id),
+          { once: true }
+        );
+      } else {
+        deleteWord(id);
+      }
+    }
   });
 
   // --- Initial render ---
